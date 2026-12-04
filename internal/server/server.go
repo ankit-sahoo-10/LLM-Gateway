@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/cache"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
@@ -12,16 +13,19 @@ import (
 type Server struct {
 	mux    *http.ServeMux
 	router *router.Router
+	cache  *cache.Cache
 }
 
 // Options are optional pieces wired around the chat endpoint.
 type Options struct {
 	// RateLimit wraps the chat handler; nil disables rate limiting.
 	RateLimit func(http.Handler) http.Handler
+	// Cache serves repeat questions from Redis; nil disables caching.
+	Cache *cache.Cache
 }
 
 func New(rt *router.Router, opts Options) *Server {
-	s := &Server{mux: http.NewServeMux(), router: rt}
+	s := &Server{mux: http.NewServeMux(), router: rt, cache: opts.Cache}
 
 	var chat http.Handler = http.HandlerFunc(s.handleChat)
 	if opts.RateLimit != nil {

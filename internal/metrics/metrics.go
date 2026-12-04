@@ -43,6 +43,16 @@ var (
 		Buckets: prometheus.ExponentialBuckets(1e-6, 4, 10),
 	}, []string{"provider", "model"})
 
+	CacheRequests = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_cache_requests_total",
+		Help: "Semantic cache lookups by result (hit or miss).",
+	}, []string{"model", "result"})
+
+	CacheSavedUSD = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_cache_saved_usd_total",
+		Help: "Estimated USD not spent because a cached answer was served.",
+	}, []string{"model"})
+
 	RateLimited = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "gateway_rate_limited_total",
 		Help: "Requests rejected by the rate limiter.",

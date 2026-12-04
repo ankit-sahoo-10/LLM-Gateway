@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/cache"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/metrics"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
@@ -54,6 +56,17 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 
 	start := time.Now()
+	useCache := s.cache != nil && cache.Cacheable(req) && r.Header.Get("Cache-Control") != "no-cache"
+	if useCache {
+		if cached := s.lookupCache(ctx, w, req); cached != nil {
+			span.SetAttributes(attribute.Bool("gateway.cache_hit", true))
+			metrics.Requests.WithLabelValues("cache", req.Model, "200").Inc()
+			metrics.Latency.WithLabelValues("cache", req.Model).Observe(time.Since(start).Seconds())
+			writeJSON(w, http.StatusOK, cached)
+			return
+		}
+	}
+
 	resp, err := s.router.Chat(ctx, req)
 	elapsed := time.Since(start)
 
@@ -82,6 +95,12 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	metrics.ObserveChat(resp.Provider, resp.Model, "200", elapsed, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+	if useCache {
+		// Store under the requested model so the next lookup finds it.
+		if err := s.cache.Store(ctx, req, resp); err != nil {
+			slog.Warn("cache store failed", "err", err)
+		}
+	}
 	span.SetAttributes(
 		attribute.String("gen_ai.system", resp.Provider),
 		attribute.String("gen_ai.response.model", resp.Model),
@@ -90,4 +109,29 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		attribute.Float64("gateway.cost_usd", metrics.Cost(resp.Model, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)),
 	)
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// lookupCache returns a cached answer and sets the X-Cache headers, or nil
+// on a miss. Cache errors are logged and treated as a miss.
+func (s *Server) lookupCache(ctx context.Context, w http.ResponseWriter, req provider.ChatRequest) *provider.ChatResponse {
+	ctx, span := tracer.Start(ctx, "cache.lookup")
+	defer span.End()
+
+	cached, sim, err := s.cache.Lookup(ctx, req)
+	if err != nil {
+		slog.Warn("cache lookup failed", "err", err)
+	}
+	span.SetAttributes(attribute.Float64("gateway.cache_similarity", sim))
+	if cached == nil {
+		w.Header().Set("X-Cache", "MISS")
+		metrics.CacheRequests.WithLabelValues(req.Model, "miss").Inc()
+		return nil
+	}
+
+	w.Header().Set("X-Cache", "HIT")
+	w.Header().Set("X-Cache-Similarity", strconv.FormatFloat(sim, 'f', 3, 64))
+	metrics.CacheRequests.WithLabelValues(req.Model, "hit").Inc()
+	metrics.CacheSavedUSD.WithLabelValues(req.Model).Add(
+		metrics.Cost(cached.Model, cached.Usage.PromptTokens, cached.Usage.CompletionTokens))
+	return cached
 }

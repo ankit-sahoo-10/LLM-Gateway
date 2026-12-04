@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/cache"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/config"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/metrics"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
@@ -41,8 +42,13 @@ func main() {
 		limiter := ratelimit.New(rdb, int64(cfg.RateLimitCapacity), cfg.RateLimitRate)
 		opts.RateLimit = ratelimit.Middleware(limiter, cfg.RateLimitFailOpen, metrics.RateLimited.Inc)
 		slog.Info("rate limiting enabled", "capacity", cfg.RateLimitCapacity, "refill_per_sec", cfg.RateLimitRate)
+
+		if cfg.CacheEnabled {
+			opts.Cache = cache.New(rdb, cache.HashEmbedder{}, cfg.CacheThreshold, cfg.CacheTTL, int64(cfg.CacheMaxEntries))
+			slog.Info("semantic cache enabled", "threshold", cfg.CacheThreshold, "ttl", cfg.CacheTTL)
+		}
 	} else {
-		slog.Warn("REDIS_ADDR not set, rate limiting disabled")
+		slog.Warn("REDIS_ADDR not set, rate limiting and caching disabled")
 	}
 
 	srv := server.New(buildRouter(cfg), opts)

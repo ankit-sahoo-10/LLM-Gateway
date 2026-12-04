@@ -6,9 +6,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/cache"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
+	"github.com/redis/go-redis/v9"
 )
 
 func newTestServer() *Server {
@@ -82,5 +86,35 @@ func TestMetricsEndpoint(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics missing %s", want)
 		}
+	}
+}
+
+func TestChatCache(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer rdb.Close()
+
+	rt := router.New("")
+	rt.Register(&provider.Mock{}, "mock")
+	srv := New(rt, Options{Cache: cache.New(rdb, cache.HashEmbedder{}, 0.9, time.Hour, 100)})
+	h := srv.Handler()
+
+	first := post(t, h, `{"model":"mock-1","messages":[{"role":"user","content":"What is the capital of France?"}]}`)
+	second := post(t, h, `{"model":"mock-1","messages":[{"role":"user","content":"capital of france"}]}`)
+	if first.Header().Get("X-Cache") != "MISS" || second.Header().Get("X-Cache") != "HIT" {
+		t.Fatalf("X-Cache = %q then %q, want MISS then HIT", first.Header().Get("X-Cache"), second.Header().Get("X-Cache"))
+	}
+	// The cached answer is the first one, not a new mock reply.
+	if !strings.Contains(second.Body.String(), "What is the capital of France?") {
+		t.Fatalf("expected cached body, got %s", second.Body)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions",
+		strings.NewReader(`{"model":"mock-1","messages":[{"role":"user","content":"capital of france"}]}`))
+	req.Header.Set("Cache-Control", "no-cache")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Header().Get("X-Cache") != "" {
+		t.Fatal("no-cache request should bypass the cache")
 	}
 }

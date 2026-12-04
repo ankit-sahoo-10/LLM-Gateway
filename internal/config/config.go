@@ -23,6 +23,11 @@ type Config struct {
 	RateLimitCapacity int
 	RateLimitRate     float64
 	RateLimitFailOpen bool
+
+	CacheEnabled    bool
+	CacheThreshold  float64
+	CacheTTL        time.Duration
+	CacheMaxEntries int
 }
 
 func Load() Config {
@@ -42,6 +47,11 @@ func Load() Config {
 		RateLimitCapacity: getInt("RATE_LIMIT_CAPACITY", 60),
 		RateLimitRate:     getFloat("RATE_LIMIT_REFILL_PER_SEC", 1),
 		RateLimitFailOpen: getBool("RATE_LIMIT_FAIL_OPEN", true),
+
+		CacheEnabled:    getBool("CACHE_ENABLED", true),
+		CacheThreshold:  getFloat("CACHE_SIMILARITY_THRESHOLD", 0.9),
+		CacheTTL:        getDuration("CACHE_TTL", time.Hour),
+		CacheMaxEntries: getInt("CACHE_MAX_ENTRIES", 500),
 	}
 }
 
