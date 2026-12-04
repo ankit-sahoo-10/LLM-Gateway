@@ -4,15 +4,19 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 )
 
 type Server struct {
-	mux *http.ServeMux
+	mux      *http.ServeMux
+	provider provider.Provider
 }
 
-func New() *Server {
-	s := &Server{mux: http.NewServeMux()}
+func New(p provider.Provider) *Server {
+	s := &Server{mux: http.NewServeMux(), provider: p}
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
+	s.mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
 	return s
 }
 

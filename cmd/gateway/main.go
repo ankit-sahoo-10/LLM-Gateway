@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/config"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/server"
 )
 
@@ -19,7 +20,7 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
-	srv := server.New()
+	srv := server.New(&provider.Mock{Latency: cfg.MockLatency})
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,

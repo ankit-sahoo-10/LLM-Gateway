@@ -10,12 +10,14 @@ import (
 type Config struct {
 	Port            string
 	ShutdownTimeout time.Duration
+	MockLatency     time.Duration
 }
 
 func Load() Config {
 	return Config{
 		Port:            getEnv("GATEWAY_PORT", "8080"),
 		ShutdownTimeout: getDuration("GATEWAY_SHUTDOWN_TIMEOUT", 10*time.Second),
+		MockLatency:     getDuration("MOCK_LATENCY", 50*time.Millisecond),
 	}
 }
 

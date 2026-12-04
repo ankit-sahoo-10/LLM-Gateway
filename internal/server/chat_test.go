@@ -1,0 +1,54 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
+)
+
+func post(t *testing.T, h http.Handler, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestChatMock(t *testing.T) {
+	srv := New(&provider.Mock{})
+	rec := post(t, srv.Handler(), `{"model":"mock-1","messages":[{"role":"user","content":"hello"}]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+	var resp provider.ChatResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Provider != "mock" || resp.Choices[0].Message.Content != "Mock response to: hello" {
+		t.Fatalf("unexpected response: %+v", resp)
+	}
+	if resp.Usage.TotalTokens == 0 {
+		t.Fatal("usage not set")
+	}
+}
+
+func TestChatValidation(t *testing.T) {
+	srv := New(&provider.Mock{})
+	cases := map[string]string{
+		"bad json":    `{`,
+		"no model":    `{"messages":[{"role":"user","content":"hi"}]}`,
+		"no messages": `{"model":"mock-1","messages":[]}`,
+		"bad role":    `{"model":"mock-1","messages":[{"role":"robot","content":"hi"}]}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if rec := post(t, srv.Handler(), body); rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+		})
+	}
+}
