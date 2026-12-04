@@ -41,7 +41,7 @@ func TestResolveLongestPrefix(t *testing.T) {
 			t.Fatalf("Resolve(%q) = %v, %v; want %s", model, p, err, want)
 		}
 	}
-	if _, err := r.Resolve("claude-x"); !errors.Is(err, ErrUnknownModel) {
+	if _, err := r.Resolve("llama-3"); !errors.Is(err, ErrUnknownModel) {
 		t.Fatalf("want ErrUnknownModel, got %v", err)
 	}
 }
