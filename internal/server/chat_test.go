@@ -66,3 +66,21 @@ func TestChatUnknownModel(t *testing.T) {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }
+
+func TestMetricsEndpoint(t *testing.T) {
+	srv := newTestServer()
+	post(t, srv.Handler(), `{"model":"mock-1","messages":[{"role":"user","content":"hello"}]}`)
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`gateway_requests_total{model="mock-1",provider="mock",status="200"}`,
+		`gateway_tokens_total{model="mock-1",provider="mock",type="completion"}`,
+		`gateway_cost_usd_total{model="mock-1",provider="mock"}`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics missing %s", want)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type Server struct {
@@ -29,6 +30,7 @@ func New(rt *router.Router, opts Options) *Server {
 
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/models", s.handleModels)
+	s.mux.Handle("GET /metrics", promhttp.Handler())
 	s.mux.Handle("POST /v1/chat/completions", chat)
 	return s
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/config"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/metrics"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/ratelimit"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
@@ -29,7 +30,7 @@ func main() {
 		rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: 100})
 		defer rdb.Close()
 		limiter := ratelimit.New(rdb, int64(cfg.RateLimitCapacity), cfg.RateLimitRate)
-		opts.RateLimit = ratelimit.Middleware(limiter, cfg.RateLimitFailOpen, nil)
+		opts.RateLimit = ratelimit.Middleware(limiter, cfg.RateLimitFailOpen, metrics.RateLimited.Inc)
 		slog.Info("rate limiting enabled", "capacity", cfg.RateLimitCapacity, "refill_per_sec", cfg.RateLimitRate)
 	} else {
 		slog.Warn("REDIS_ADDR not set, rate limiting disabled")

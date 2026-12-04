@@ -5,7 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/metrics"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 )
@@ -37,20 +40,31 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	start := time.Now()
 	resp, err := s.router.Chat(r.Context(), req)
+	elapsed := time.Since(start)
+
 	if err != nil {
-		if errors.Is(err, router.ErrUnknownModel) {
-			writeError(w, http.StatusNotFound, "model_not_found", err.Error())
-			return
-		}
+		status, typ := http.StatusBadGateway, "upstream_error"
 		var perr *provider.Error
-		if errors.As(err, &perr) {
-			writeError(w, perr.Status, "upstream_error", perr.Error())
-			return
+		switch {
+		case errors.Is(err, router.ErrUnknownModel):
+			status, typ = http.StatusNotFound, "model_not_found"
+		case errors.As(err, &perr):
+			status = perr.Status
 		}
-		slog.Error("chat failed", "model", req.Model, "err", err)
-		writeError(w, http.StatusBadGateway, "upstream_error", err.Error())
+		providerName, model := "unknown", "unknown"
+		if p, rerr := s.router.Resolve(req.Model); rerr == nil {
+			providerName, model = p.Name(), req.Model
+		}
+		metrics.ObserveChat(providerName, model, strconv.Itoa(status), elapsed, 0, 0)
+		if status >= 500 {
+			slog.Error("chat failed", "model", req.Model, "err", err)
+		}
+		writeError(w, status, typ, err.Error())
 		return
 	}
+
+	metrics.ObserveChat(resp.Provider, resp.Model, "200", elapsed, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
 	writeJSON(w, http.StatusOK, resp)
 }
