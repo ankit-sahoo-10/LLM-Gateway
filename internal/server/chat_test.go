@@ -14,7 +14,7 @@ import (
 func newTestServer() *Server {
 	rt := router.New("")
 	rt.Register(&provider.Mock{}, "mock")
-	return New(rt)
+	return New(rt, Options{})
 }
 
 func post(t *testing.T, h http.Handler, body string) *httptest.ResponseRecorder {

@@ -13,11 +13,23 @@ type Server struct {
 	router *router.Router
 }
 
-func New(rt *router.Router) *Server {
+// Options are optional pieces wired around the chat endpoint.
+type Options struct {
+	// RateLimit wraps the chat handler; nil disables rate limiting.
+	RateLimit func(http.Handler) http.Handler
+}
+
+func New(rt *router.Router, opts Options) *Server {
 	s := &Server{mux: http.NewServeMux(), router: rt}
+
+	var chat http.Handler = http.HandlerFunc(s.handleChat)
+	if opts.RateLimit != nil {
+		chat = opts.RateLimit(chat)
+	}
+
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/models", s.handleModels)
-	s.mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
+	s.mux.Handle("POST /v1/chat/completions", chat)
 	return s
 }
 

@@ -18,6 +18,11 @@ type Config struct {
 	GeminiKey     string
 	GeminiBaseURL string
 	FallbackModel string
+
+	RedisAddr         string
+	RateLimitCapacity int
+	RateLimitRate     float64
+	RateLimitFailOpen bool
 }
 
 func Load() Config {
@@ -32,6 +37,11 @@ func Load() Config {
 		GeminiKey:     os.Getenv("GEMINI_API_KEY"),
 		GeminiBaseURL: os.Getenv("GEMINI_BASE_URL"),
 		FallbackModel: os.Getenv("FALLBACK_MODEL"),
+
+		RedisAddr:         os.Getenv("REDIS_ADDR"),
+		RateLimitCapacity: getInt("RATE_LIMIT_CAPACITY", 60),
+		RateLimitRate:     getFloat("RATE_LIMIT_REFILL_PER_SEC", 1),
+		RateLimitFailOpen: getBool("RATE_LIMIT_FAIL_OPEN", true),
 	}
 }
 

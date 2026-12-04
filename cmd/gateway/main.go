@@ -10,8 +10,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/config"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/ratelimit"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/server"
 )
@@ -21,7 +24,18 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
-	srv := server.New(buildRouter(cfg))
+	var opts server.Options
+	if cfg.RedisAddr != "" {
+		rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: 100})
+		defer rdb.Close()
+		limiter := ratelimit.New(rdb, int64(cfg.RateLimitCapacity), cfg.RateLimitRate)
+		opts.RateLimit = ratelimit.Middleware(limiter, cfg.RateLimitFailOpen, nil)
+		slog.Info("rate limiting enabled", "capacity", cfg.RateLimitCapacity, "refill_per_sec", cfg.RateLimitRate)
+	} else {
+		slog.Warn("REDIS_ADDR not set, rate limiting disabled")
+	}
+
+	srv := server.New(buildRouter(cfg), opts)
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
