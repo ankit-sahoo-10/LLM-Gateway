@@ -8,7 +8,14 @@ import (
 	"testing"
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 )
+
+func newTestServer() *Server {
+	rt := router.New("")
+	rt.Register(&provider.Mock{}, "mock")
+	return New(rt)
+}
 
 func post(t *testing.T, h http.Handler, body string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -19,7 +26,7 @@ func post(t *testing.T, h http.Handler, body string) *httptest.ResponseRecorder 
 }
 
 func TestChatMock(t *testing.T) {
-	srv := New(&provider.Mock{})
+	srv := newTestServer()
 	rec := post(t, srv.Handler(), `{"model":"mock-1","messages":[{"role":"user","content":"hello"}]}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
@@ -37,7 +44,7 @@ func TestChatMock(t *testing.T) {
 }
 
 func TestChatValidation(t *testing.T) {
-	srv := New(&provider.Mock{})
+	srv := newTestServer()
 	cases := map[string]string{
 		"bad json":    `{`,
 		"no model":    `{"messages":[{"role":"user","content":"hi"}]}`,
@@ -50,5 +57,12 @@ func TestChatValidation(t *testing.T) {
 				t.Fatalf("status = %d, want 400", rec.Code)
 			}
 		})
+	}
+}
+
+func TestChatUnknownModel(t *testing.T) {
+	rec := post(t, newTestServer().Handler(), `{"model":"llama-3","messages":[{"role":"user","content":"hi"}]}`)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }

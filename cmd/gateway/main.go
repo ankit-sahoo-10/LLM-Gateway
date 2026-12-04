@@ -12,6 +12,7 @@ import (
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/config"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/server"
 )
 
@@ -20,7 +21,7 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
-	srv := server.New(&provider.Mock{Latency: cfg.MockLatency})
+	srv := server.New(buildRouter(cfg))
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -46,4 +47,22 @@ func main() {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		slog.Error("shutdown failed", "err", err)
 	}
+}
+
+// buildRouter registers each provider that has credentials configured.
+func buildRouter(cfg config.Config) *router.Router {
+	rt := router.New(cfg.FallbackModel)
+	if cfg.OpenAIKey != "" {
+		rt.Register(provider.NewOpenAI(cfg.OpenAIKey, cfg.OpenAIBaseURL), "gpt-", "o1", "o3", "o4")
+		slog.Info("provider enabled", "provider", "openai")
+	}
+	if cfg.GeminiKey != "" {
+		rt.Register(provider.NewGemini(cfg.GeminiKey, cfg.GeminiBaseURL), "gemini-")
+		slog.Info("provider enabled", "provider", "gemini")
+	}
+	if cfg.MockEnabled {
+		rt.Register(&provider.Mock{Latency: cfg.MockLatency}, "mock")
+		slog.Info("provider enabled", "provider", "mock")
+	}
+	return rt
 }

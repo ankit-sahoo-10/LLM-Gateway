@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 )
 
 const maxBodyBytes = 1 << 20
@@ -36,8 +37,12 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := s.provider.Chat(r.Context(), req)
+	resp, err := s.router.Chat(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, router.ErrUnknownModel) {
+			writeError(w, http.StatusNotFound, "model_not_found", err.Error())
+			return
+		}
 		var perr *provider.Error
 		if errors.As(err, &perr) {
 			writeError(w, perr.Status, "upstream_error", perr.Error())

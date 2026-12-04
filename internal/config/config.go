@@ -11,6 +11,13 @@ type Config struct {
 	Port            string
 	ShutdownTimeout time.Duration
 	MockLatency     time.Duration
+	MockEnabled     bool
+
+	OpenAIKey     string
+	OpenAIBaseURL string
+	GeminiKey     string
+	GeminiBaseURL string
+	FallbackModel string
 }
 
 func Load() Config {
@@ -18,6 +25,13 @@ func Load() Config {
 		Port:            getEnv("GATEWAY_PORT", "8080"),
 		ShutdownTimeout: getDuration("GATEWAY_SHUTDOWN_TIMEOUT", 10*time.Second),
 		MockLatency:     getDuration("MOCK_LATENCY", 50*time.Millisecond),
+		MockEnabled:     getBool("MOCK_ENABLED", true),
+
+		OpenAIKey:     os.Getenv("OPENAI_API_KEY"),
+		OpenAIBaseURL: os.Getenv("OPENAI_BASE_URL"),
+		GeminiKey:     os.Getenv("GEMINI_API_KEY"),
+		GeminiBaseURL: os.Getenv("GEMINI_BASE_URL"),
+		FallbackModel: os.Getenv("FALLBACK_MODEL"),
 	}
 }
 
