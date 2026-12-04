@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // OpenAI talks to the OpenAI chat completions API, or any API compatible
@@ -22,7 +24,7 @@ func NewOpenAI(apiKey, baseURL string) *OpenAI {
 	return &OpenAI{
 		APIKey:  apiKey,
 		BaseURL: strings.TrimRight(baseURL, "/"),
-		Client:  &http.Client{Timeout: 60 * time.Second},
+		Client:  &http.Client{Timeout: 60 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)},
 	}
 }
 

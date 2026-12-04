@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/config"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/metrics"
@@ -18,6 +19,7 @@ import (
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/ratelimit"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/server"
+	"github.com/ankit-sahoo-10/LLM-Gateway/internal/tracing"
 )
 
 func main() {
@@ -25,6 +27,13 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
+
+	shutdownTracing, err := tracing.Setup(context.Background(), "llm-gateway")
+	if err != nil {
+		slog.Error("tracing setup failed", "err", err)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownTracing(context.Background()) }()
 	var opts server.Options
 	if cfg.RedisAddr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: 100})
@@ -40,7 +49,7 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           srv.Handler(),
+		Handler:           otelhttp.NewHandler(srv.Handler(), "gateway", otelhttp.WithFilter(traced)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -80,4 +89,9 @@ func buildRouter(cfg config.Config) *router.Router {
 		slog.Info("provider enabled", "provider", "mock")
 	}
 	return rt
+}
+
+// traced skips health checks and Prometheus scrapes so traces show real traffic.
+func traced(r *http.Request) bool {
+	return r.URL.Path != "/healthz" && r.URL.Path != "/metrics"
 }

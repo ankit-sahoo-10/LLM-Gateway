@@ -11,9 +11,15 @@ import (
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/metrics"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/provider"
 	"github.com/ankit-sahoo-10/LLM-Gateway/internal/router"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const maxBodyBytes = 1 << 20
+
+var tracer = otel.Tracer("github.com/ankit-sahoo-10/LLM-Gateway/server")
 
 type errorBody struct {
 	Error errorDetail `json:"error"`
@@ -40,8 +46,15 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, span := tracer.Start(r.Context(), "llm.chat", trace.WithAttributes(
+		attribute.String("gen_ai.request.model", req.Model),
+		attribute.Int("gen_ai.request.max_tokens", req.MaxTokens),
+		attribute.Int("gateway.messages", len(req.Messages)),
+	))
+	defer span.End()
+
 	start := time.Now()
-	resp, err := s.router.Chat(r.Context(), req)
+	resp, err := s.router.Chat(ctx, req)
 	elapsed := time.Since(start)
 
 	if err != nil {
@@ -58,6 +71,9 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			providerName, model = p.Name(), req.Model
 		}
 		metrics.ObserveChat(providerName, model, strconv.Itoa(status), elapsed, 0, 0)
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		span.SetAttributes(attribute.Int("http.response.status_code", status))
 		if status >= 500 {
 			slog.Error("chat failed", "model", req.Model, "err", err)
 		}
@@ -66,5 +82,12 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	metrics.ObserveChat(resp.Provider, resp.Model, "200", elapsed, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+	span.SetAttributes(
+		attribute.String("gen_ai.system", resp.Provider),
+		attribute.String("gen_ai.response.model", resp.Model),
+		attribute.Int("gen_ai.usage.input_tokens", resp.Usage.PromptTokens),
+		attribute.Int("gen_ai.usage.output_tokens", resp.Usage.CompletionTokens),
+		attribute.Float64("gateway.cost_usd", metrics.Cost(resp.Model, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)),
+	)
 	writeJSON(w, http.StatusOK, resp)
 }
